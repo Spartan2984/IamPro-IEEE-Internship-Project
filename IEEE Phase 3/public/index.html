@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Real-time WiFi-CSI elderly behavioral monitoring dashboard — Phase 3. Displays live posture classification, 2D indoor localization via WKNN, and anomaly-based fall detection alerts." />
+  <meta name="author" content="Sudhanshu Suman" />
+  <title>WiFi-CSI Monitor — Phase 3</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     WAITING OVERLAY — shown until first WebSocket telemetry arrives
+     ═══════════════════════════════════════════════════════════════════════ -->
+<div class="waiting-overlay" id="waiting-overlay">
+  <div class="waiting-spinner"></div>
+  <p class="waiting-title">Awaiting Telemetry Stream</p>
+  <p class="waiting-sub">
+    Connecting to the Node.js backend&hellip;<br>
+    Start the Phase&nbsp;1 <code>telemetry_simulator.py</code> to begin.
+  </p>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     APP SHELL
+     ═══════════════════════════════════════════════════════════════════════ -->
+<div class="app-shell">
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header__brand">
+      <div class="header__icon" aria-hidden="true">📡</div>
+      <div>
+        <div class="header__title">WiFi-CSI Behavioral Monitor</div>
+        <div class="header__subtitle">Phase 3 &mdash; Backend Infrastructure &amp; Localization &nbsp;|&nbsp; Sudhanshu Suman</div>
+      </div>
+    </div>
+
+    <div class="header__meta">
+      <div class="conn-badge disconnected" id="ws-badge">
+        <span class="conn-dot"></span>
+        <span id="ws-label">Connecting…</span>
+      </div>
+      <div class="header__clock" id="clock" aria-live="polite">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- ── Main Content ───────────────────────────────────────────────────── -->
+  <main class="main-grid" role="main">
+
+    <!-- Alert Banner (spans full width) -->
+    <div class="alert-banner NONE" id="alert-banner" role="alert" aria-live="assertive">
+      <div class="alert-banner__icon" id="alert-icon">✅</div>
+      <div class="alert-banner__body">
+        <div class="alert-banner__tier" id="alert-tier">NORMAL</div>
+        <div class="alert-banner__reasons" id="alert-reasons">System is operating normally. No anomalies detected.</div>
+      </div>
+      <div class="alert-banner__meta" id="alert-meta">—</div>
+    </div>
+
+    <!-- ── Posture Classification Card ──────────────────────────────────── -->
+    <section class="card posture-card" aria-labelledby="posture-card-title">
+      <div class="card__header">
+        <span class="card__title" id="posture-card-title">Posture Classification</span>
+        <span class="card__badge" id="inference-ms">— ms</span>
+      </div>
+
+      <div class="posture-inner">
+        <!-- Confidence Ring -->
+        <div class="conf-ring-wrap" role="img" aria-label="Confidence ring">
+          <svg class="conf-ring-svg" id="conf-ring-svg" width="110" height="110" viewBox="0 0 110 110" aria-hidden="true">
+            <circle class="conf-ring-bg" cx="55" cy="55" r="46" fill="none" stroke-width="8"/>
+            <circle class="conf-ring-fg" id="conf-ring-fg" cx="55" cy="55" r="46"
+                    fill="none" stroke-width="8"
+                    stroke-dasharray="289.03"
+                    stroke-dashoffset="289.03"/>
+          </svg>
+          <div class="conf-ring-label">
+            <span class="conf-pct" id="conf-pct">0%</span>
+            <span class="conf-pct-label">conf.</span>
+          </div>
+        </div>
+
+        <!-- Posture details -->
+        <div class="posture-info">
+          <span class="posture-class-badge" id="posture-badge">
+            <span id="posture-badge-dot">●</span>
+            <span id="posture-badge-text">—</span>
+          </span>
+          <div class="posture-name" id="posture-name">Waiting…</div>
+          <div class="posture-sub" id="posture-sub">No data received yet</div>
+
+          <div class="posture-metrics">
+            <div class="metric-pill">
+              <div class="metric-pill__label">Recon. Error</div>
+              <div class="metric-pill__value" id="recon-error">—</div>
+            </div>
+            <div class="metric-pill">
+              <div class="metric-pill__label">Anomaly</div>
+              <div class="metric-pill__value" id="anomaly-flag">—</div>
+            </div>
+            <div class="metric-pill">
+              <div class="metric-pill__label">API Status</div>
+              <div class="metric-pill__value" id="api-status">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Room Map Card ─────────────────────────────────────────────────── -->
+    <section class="card room-card" aria-labelledby="room-card-title">
+      <div class="card__header">
+        <span class="card__title" id="room-card-title">2D Indoor Localization (WKNN)</span>
+        <span class="card__badge" id="location-badge">—</span>
+      </div>
+      <div class="room-canvas-wrap">
+        <canvas id="room-canvas" aria-label="2D room floor plan with subject location marker"></canvas>
+      </div>
+    </section>
+
+    <!-- ── Live Charts Card ──────────────────────────────────────────────── -->
+    <section class="card charts-card" aria-labelledby="charts-card-title">
+      <div class="card__header">
+        <span class="card__title" id="charts-card-title">Live Telemetry</span>
+        <span class="card__badge" id="frame-count">0 windows</span>
+      </div>
+      <div class="charts-grid">
+        <div>
+          <div class="chart-label">Confidence Score</div>
+          <div class="chart-wrap"><canvas id="conf-chart" aria-label="Confidence score over time"></canvas></div>
+        </div>
+        <div>
+          <div class="chart-label">Reconstruction Error</div>
+          <div class="chart-wrap"><canvas id="recon-chart" aria-label="Reconstruction error over time"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Alert Feed Card ───────────────────────────────────────────────── -->
+    <section class="card alert-feed-card" aria-labelledby="alert-feed-title">
+      <div class="card__header">
+        <span class="card__title" id="alert-feed-title">Alert History</span>
+        <span class="card__badge" id="alert-count-badge">0 alerts</span>
+      </div>
+      <ul class="alert-feed-list" id="alert-list" role="list" aria-live="polite">
+        <li class="alert-empty">
+          <span class="alert-empty__icon">🛡️</span>
+          No alerts yet &mdash; system monitoring active.
+        </li>
+      </ul>
+    </section>
+
+    <!-- ── Stats Sidebar ─────────────────────────────────────────────────── -->
+    <section class="card stats-card" aria-labelledby="stats-card-title">
+      <div class="card__header">
+        <span class="card__title" id="stats-card-title">System Stats</span>
+      </div>
+      <ul class="stats-list" aria-label="System statistics">
+        <li class="stats-item">
+          <span class="stats-item__key">UDP Frames</span>
+          <span class="stats-item__value accent" id="stat-frames">0</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">Windows Assembled</span>
+          <span class="stats-item__value" id="stat-windows">0</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">Predictions Made</span>
+          <span class="stats-item__value" id="stat-predictions">0</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">WS Clients</span>
+          <span class="stats-item__value" id="stat-clients">—</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">Soft Alerts</span>
+          <span class="stats-item__value" id="stat-soft">0</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">Hard Alerts</span>
+          <span class="stats-item__value" id="stat-hard">0</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">API Errors</span>
+          <span class="stats-item__value" id="stat-api-errors">0</span>
+        </li>
+        <li class="stats-item">
+          <span class="stats-item__key">Location</span>
+          <span class="stats-item__value" id="stat-location">—</span>
+        </li>
+      </ul>
+    </section>
+
+  </main>
+
+  <!-- ── Footer ─────────────────────────────────────────────────────────── -->
+  <footer class="footer">
+    <span>IEEE Project &mdash; Non-Invasive Elderly Behavioral Monitoring via AI-Enhanced WiFi Sensing</span>
+    <div class="footer__right">
+      <span>Phase 3 by Sudhanshu Suman</span>
+      <span id="uptime-display">Uptime: —</span>
+    </div>
+  </footer>
+
+</div><!-- /.app-shell -->
+
+<!-- Chart.js via CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<!-- Dashboard controller -->
+<script src="/js/dashboard.js"></script>
+</body>
+</html>

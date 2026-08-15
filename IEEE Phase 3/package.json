@@ -1,0 +1,35 @@
+{
+  "name": "wifi-csi-monitoring-backend",
+  "version": "3.0.0",
+  "description": "Phase 3 — Node.js/Express Backend Infrastructure & Localization Logic for WiFi-CSI Elderly Behavioral Monitoring System",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "test": "node src/test_integration.js"
+  },
+  "keywords": [
+    "wifi-csi",
+    "elderly-monitoring",
+    "localization",
+    "websocket",
+    "nodejs",
+    "express",
+    "wknn",
+    "iot"
+  ],
+  "author": "Sudhanshu Suman",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.7.2",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
